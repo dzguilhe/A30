@@ -1,0 +1,1024 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Birthday Run</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 15px;
+    background: #101521;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+}
+
+h1 {
+    color: #e8a5c3;
+    letter-spacing: 3px;
+    margin: 12px 0 20px;
+}
+
+.hud {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 15px;
+}
+
+.hud div {
+    background: #202b3d;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-weight: bold;
+}
+
+canvas {
+    display: block;
+    width: min(96vw, 950px);
+    height: auto;
+    margin: auto;
+    border: 2px solid #46536b;
+    border-radius: 10px;
+    background: #17283c;
+    touch-action: manipulation;
+}
+
+button {
+    background: #e87cab;
+    color: #171c28;
+    border: none;
+    padding: 13px 28px;
+    border-radius: 6px;
+    font-weight: bold;
+    cursor: pointer;
+    margin: 12px;
+    font-size: 15px;
+}
+
+button:hover {
+    background: #f39bc1;
+}
+
+#message {
+    color: #ffd36b;
+    font-weight: bold;
+    min-height: 25px;
+}
+
+</style>
+</head>
+
+<body>
+
+<h1>⚔ BIRTHDAY RUN ⚔</h1>
+
+<div class="hud">
+    <div>🍣 SUSHIS: <span id="score">0</span></div>
+    <div>🏁 PROGRESSO: <span id="progress">0%</span></div>
+    <div>⚡ NÍVEL: <span id="level">1</span></div>
+</div>
+
+<canvas id="game" width="950" height="480"></canvas>
+
+<p id="message">Prepare-se para a corrida!</p>
+
+<button id="startButton" onclick="startGame()">INICIAR JOGO</button>
+
+<script>
+
+// ========================================
+// CONFIGURAÇÕES
+// ========================================
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const W = 950;
+const H = 480;
+const GROUND = 395;
+const GAME_DURATION = 1400;
+
+let player;
+
+let obstacles = [];
+let sushis = [];
+let particles = [];
+
+let score = 0;
+let frame = 0;
+let progress = 0;
+
+let running = false;
+let finished = false;
+let gameOver = false;
+
+let gameSpeed = 5;
+let difficulty = 1;
+let obstacleInterval = 125;
+let lastObstacle = 0;
+
+let celebrationFrame = 0;
+let friendX = 1100;
+
+let lastTime = 0;
+let accumulator = 0;
+const STEP = 1000 / 60;
+
+
+// ========================================
+// PERSONAGEM PRINCIPAL
+// ========================================
+
+function createPlayer() {
+    return {
+        x: 130,
+        y: GROUND - 76,
+        w: 48,
+        h: 76,
+        vy: 0,
+        jump: false
+    };
+}
+
+
+// ========================================
+// INICIAR JOGO
+// ========================================
+
+function startGame() {
+
+    player = createPlayer();
+
+    obstacles = [];
+    sushis = [];
+    particles = [];
+
+    score = 0;
+    frame = 0;
+    progress = 0;
+
+    gameSpeed = 5;
+    difficulty = 1;
+    obstacleInterval = 125;
+    lastObstacle = 0;
+
+    celebrationFrame = 0;
+    friendX = 1100;
+
+    running = true;
+    finished = false;
+    gameOver = false;
+
+    document.getElementById("score").textContent = "0";
+    document.getElementById("progress").textContent = "0%";
+    document.getElementById("level").textContent = "1";
+
+    document.getElementById("message").textContent =
+        "CORRA E COLETE OS SUSHIS!";
+
+    document.getElementById("startButton").textContent =
+        "REINICIAR JOGO";
+
+}
+
+
+// ========================================
+// CONTROLES
+// ========================================
+
+function jump() {
+
+    if (!running || gameOver || finished) return;
+
+    if (!player.jump) {
+        player.vy = -15;
+        player.jump = true;
+    }
+
+}
+
+document.addEventListener("keydown", function(e) {
+
+    if (
+        e.code === "Space" ||
+        e.code === "ArrowUp" ||
+        e.code === "KeyW"
+    ) {
+        e.preventDefault();
+        jump();
+    }
+
+});
+
+canvas.addEventListener("pointerdown", jump);
+
+
+// ========================================
+// DESENHAR PERSONAGENS
+// ========================================
+
+function drawBoy(x, y, isFriend = false, pose = "run") {
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    if (pose === "fall") {
+        ctx.rotate(0.7);
+    }
+
+    const swing = pose === "run" && running
+        ? Math.sin(frame * 0.28) * 6
+        : 0;
+
+    // Sombra
+    ctx.fillStyle = "#080e18";
+
+    ctx.beginPath();
+    ctx.ellipse(24, 77, 27, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pernas
+    ctx.strokeStyle = isFriend ? "#202b38" : "#17243c";
+    ctx.lineWidth = 11;
+    ctx.lineCap = "round";
+
+    ctx.beginPath();
+
+    ctx.moveTo(17, 55);
+    ctx.lineTo(16 + swing, 72);
+
+    ctx.moveTo(34, 55);
+    ctx.lineTo(36 - swing, 72);
+
+    ctx.stroke();
+
+    // Tênis
+    ctx.fillStyle = "#e3e7ed";
+
+    ctx.fillRect(4 + swing, 68, 20, 8);
+    ctx.fillRect(28 - swing, 68, 20, 8);
+
+    // Camiseta
+    ctx.fillStyle = isFriend ? "#354e66" : "#dc78a4";
+
+    ctx.beginPath();
+    ctx.roundRect(5, 30, 39, 31, 7);
+    ctx.fill();
+
+    // Detalhe da roupa
+    ctx.strokeStyle = isFriend ? "#d3b36c" : "#9b456d";
+    ctx.lineWidth = 3;
+
+    ctx.beginPath();
+    ctx.moveTo(24, 32);
+    ctx.lineTo(24, 58);
+    ctx.stroke();
+
+    // Braços
+    ctx.strokeStyle = "#e7b996";
+    ctx.lineWidth = 7;
+
+    ctx.beginPath();
+
+    ctx.moveTo(7, 38);
+    ctx.lineTo(0, 54);
+
+    if (isFriend) {
+        ctx.moveTo(42, 38);
+        ctx.lineTo(51, 43);
+    } else {
+        ctx.moveTo(42, 38);
+        ctx.lineTo(49, 53);
+    }
+
+    ctx.stroke();
+
+    // BOLO NAS MÃOS DO AMIGO
+    if (isFriend) {
+
+        // Prato
+        ctx.fillStyle = "#e8e8ed";
+
+        ctx.beginPath();
+        ctx.ellipse(62, 56, 23, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Bolo
+        ctx.fillStyle = "#d78b62";
+        ctx.fillRect(45, 37, 34, 17);
+
+        // Cobertura
+        ctx.fillStyle = "#fff0df";
+
+        ctx.beginPath();
+        ctx.roundRect(44, 32, 36, 9, 4);
+        ctx.fill();
+
+        // Recheio
+        ctx.fillStyle = "#a94e68";
+        ctx.fillRect(46, 45, 32, 4);
+
+        // Morango
+        ctx.fillStyle = "#d94b59";
+
+        ctx.beginPath();
+        ctx.arc(61, 31, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Vela
+        ctx.fillStyle = "#f5d56b";
+        ctx.fillRect(60, 19, 3, 12);
+
+        // Chama
+        ctx.fillStyle = "#ffae42";
+
+        ctx.beginPath();
+        ctx.arc(61, 17, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+    }
+
+    // Pescoço
+    ctx.fillStyle = "#e7b996";
+    ctx.fillRect(18, 26, 13, 10);
+
+    // Cabeça
+    ctx.fillStyle = "#eac09e";
+
+    ctx.beginPath();
+    ctx.arc(24, 18, 22, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cabelo
+    ctx.fillStyle = isFriend ? "#70432e" : "#11151e";
+
+    ctx.beginPath();
+
+    ctx.arc(24, 13, 23, Math.PI, Math.PI * 2);
+
+    if (isFriend) {
+        ctx.lineTo(47, 20);
+        ctx.lineTo(40, 14);
+        ctx.lineTo(34, 7);
+        ctx.lineTo(27, 12);
+        ctx.lineTo(19, 4);
+        ctx.lineTo(9, 17);
+        ctx.lineTo(3, 25);
+    } else {
+        ctx.lineTo(47, 20);
+        ctx.lineTo(39, 15);
+        ctx.lineTo(33, 7);
+        ctx.lineTo(25, 14);
+        ctx.lineTo(17, 5);
+        ctx.lineTo(8, 19);
+        ctx.lineTo(3, 26);
+        ctx.lineTo(7, 10);
+    }
+
+    ctx.closePath();
+    ctx.fill();
+
+    // Olhos
+    ctx.fillStyle = "#10131b";
+
+    ctx.beginPath();
+    ctx.arc(16, 20, 2.5, 0, Math.PI * 2);
+    ctx.arc(33, 20, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Óculos do protagonista
+    if (!isFriend) {
+
+        ctx.strokeStyle = "#111";
+        ctx.lineWidth = 2.5;
+
+        ctx.strokeRect(8, 15, 16, 12);
+        ctx.strokeRect(27, 15, 16, 12);
+
+        ctx.beginPath();
+        ctx.moveTo(24, 20);
+        ctx.lineTo(27, 20);
+        ctx.stroke();
+
+    }
+
+    // Sorriso
+    ctx.strokeStyle = "#673b3c";
+    ctx.lineWidth = 2;
+
+    ctx.beginPath();
+    ctx.arc(24, 27, 6, 0.15, Math.PI - 0.15);
+    ctx.stroke();
+
+    ctx.restore();
+
+}
+
+
+// ========================================
+// CENÁRIO
+// ========================================
+
+function drawBackground() {
+
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+
+    sky.addColorStop(0, "#15263d");
+    sky.addColorStop(1, "#43627b");
+
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    // Lua
+    ctx.fillStyle = "#f5e8ce";
+
+    ctx.beginPath();
+    ctx.arc(790, 85, 36, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Prédios
+    for (let i = 0; i < 8; i++) {
+
+        const x = i * 135 - (frame * gameSpeed * 0.07 % 135);
+
+        ctx.fillStyle = i % 2 ? "#263b52" : "#1d3046";
+        ctx.fillRect(x, 160, 85, 235);
+
+        for (let j = 0; j < 4; j++) {
+            for (let k = 0; k < 5; k++) {
+
+                ctx.fillStyle = (j + k) % 2
+                    ? "#e8c47b"
+                    : "#58738a";
+
+                ctx.fillRect(
+                    x + 12 + j * 16,
+                    180 + k * 38,
+                    7,
+                    13
+                );
+
+            }
+        }
+    }
+
+    // Asfalto
+    ctx.fillStyle = "#252c39";
+    ctx.fillRect(0, GROUND, W, 85);
+
+    ctx.fillStyle = "#f4d77c";
+
+    for (let x = -(frame * gameSpeed % 120); x < W; x += 120) {
+        ctx.fillRect(x, 440, 55, 5);
+    }
+
+}
+
+
+// ========================================
+// OBSTÁCULOS
+// ========================================
+
+function createObstacle() {
+
+    const type = Math.random() < 0.65 ? "box" : "spike";
+
+    obstacles.push({
+        x: W + 20,
+        w: type === "box" ? 40 : 45,
+        h: type === "box" ? 35 : 55,
+        type
+    });
+
+}
+
+function drawObstacle(o) {
+
+    if (o.type === "box") {
+
+        ctx.fillStyle = "#c17b48";
+        ctx.fillRect(o.x, GROUND - o.h, o.w, o.h);
+
+        ctx.fillStyle = "#f1b66e";
+        ctx.fillRect(o.x + 5, GROUND - o.h + 5, o.w - 10, 5);
+
+    } else {
+
+        ctx.fillStyle = "#a34c56";
+
+        ctx.beginPath();
+        ctx.moveTo(o.x, GROUND);
+        ctx.lineTo(o.x + o.w / 2, GROUND - o.h);
+        ctx.lineTo(o.x + o.w, GROUND);
+        ctx.closePath();
+        ctx.fill();
+
+    }
+
+}
+
+
+// ========================================
+// SUSHIS
+// ========================================
+
+function createSushi() {
+
+    sushis.push({
+        x: W + 20,
+        y: 290 + Math.random() * 65
+    });
+
+}
+
+function drawSushi(s) {
+
+    ctx.fillStyle = "#f5f3e9";
+    ctx.fillRect(s.x, s.y, 30, 21);
+
+    ctx.fillStyle = "#e98c60";
+    ctx.fillRect(s.x + 3, s.y + 3, 24, 9);
+
+    ctx.fillStyle = "#378b5b";
+    ctx.fillRect(s.x + 10, s.y - 4, 10, 7);
+
+    ctx.fillStyle = "#1e242e";
+    ctx.fillRect(s.x + 11, s.y + 14, 8, 4);
+
+}
+
+
+// ========================================
+// PARTÍCULAS
+// ========================================
+
+function burst(x, y) {
+
+    for (let i = 0; i < 12; i++) {
+
+        particles.push({
+            x,
+            y,
+            vx: (Math.random() - 0.5) * 6,
+            vy: -Math.random() * 5,
+            life: 30,
+            color: ["#e87cab", "#ffd36b", "#ffffff"][i % 3]
+        });
+
+    }
+
+}
+
+function updateParticles() {
+
+    particles.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.12;
+        p.life--;
+    });
+
+    particles = particles.filter(p => p.life > 0);
+
+}
+
+function drawParticles() {
+
+    particles.forEach(p => {
+
+        ctx.globalAlpha = Math.max(0, p.life / 100);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, 6, 6);
+        ctx.globalAlpha = 1;
+
+    });
+
+}
+
+
+// ========================================
+// COLISÕES
+// ========================================
+
+function checkObstacleCollision(o) {
+
+    const px = player.x + 8;
+    const py = player.y + 8;
+
+    const pw = player.w - 16;
+    const ph = player.h - 8;
+
+    const ox = o.x + 3;
+    const oy = GROUND - o.h;
+
+    const ow = o.w - 6;
+    const oh = o.h;
+
+    return (
+        px < ox + ow &&
+        px + pw > ox &&
+        py < oy + oh &&
+        py + ph > oy
+    );
+
+}
+
+function checkSushiCollision(s) {
+
+    const centerX = player.x + player.w / 2;
+    const centerY = player.y + player.h / 2;
+
+    return (
+        Math.abs(centerX - (s.x + 15)) < 33 &&
+        Math.abs(centerY - (s.y + 10)) < 43
+    );
+
+}
+
+
+// ========================================
+// GAME OVER
+// ========================================
+
+function endGame() {
+
+    if (gameOver) return;
+
+    gameOver = true;
+    running = false;
+
+    document.getElementById("message").textContent =
+        "GAME OVER! Você bateu em um obstáculo.";
+
+}
+
+
+// ========================================
+// VITÓRIA
+// ========================================
+
+function finishGame() {
+
+    if (finished || gameOver) return;
+
+    running = false;
+    finished = true;
+    progress = 100;
+
+    player.vy = 0;
+    player.jump = false;
+
+    document.getElementById("progress").textContent = "100%";
+
+    document.getElementById("message").textContent =
+        "MISSÃO CONCLUÍDA!";
+
+    celebrationFrame = 0;
+    friendX = 1100;
+
+}
+
+
+// ========================================
+// ATUALIZAÇÃO DO JOGO
+// ========================================
+
+function updateGame() {
+
+    if (gameOver) return;
+
+    // COMEMORAÇÃO: NÃO MOVIMENTA O JOGO
+    if (finished) {
+        updateCelebration();
+        return;
+    }
+
+    if (!running) return;
+
+    frame++;
+
+    // DIFICULDADE PROGRESSIVA
+    progress = Math.min(100, frame / GAME_DURATION * 100);
+
+    difficulty = 1 + frame / 700;
+
+    gameSpeed = Math.min(11, 5 + frame / 350);
+
+    obstacleInterval = Math.max(
+        38,
+        Math.floor(100 - frame / 25)
+    );
+
+    document.getElementById("level").textContent =
+        Math.min(10, Math.floor(difficulty));
+
+    document.getElementById("progress").textContent =
+        Math.floor(progress) + "%";
+
+    // FÍSICA DO PULO
+    player.vy += 0.7;
+    player.y += player.vy;
+
+    if (player.y >= GROUND - player.h) {
+
+        player.y = GROUND - player.h;
+        player.vy = 0;
+        player.jump = false;
+
+    }
+
+    // CRIAR OBSTÁCULOS
+    if (frame - lastObstacle >= obstacleInterval) {
+
+        createObstacle();
+        lastObstacle = frame;
+
+    }
+
+    // CRIAR SUSHIS
+    if (frame % 70 === 0) {
+        createSushi();
+    }
+
+    // MOVIMENTAR OBJETOS
+    obstacles.forEach(o => {
+        o.x -= gameSpeed;
+    });
+
+    sushis.forEach(s => {
+        s.x -= gameSpeed;
+    });
+
+    obstacles = obstacles.filter(o => o.x > -60);
+    sushis = sushis.filter(s => s.x > -60);
+
+    // COLISÃO COM OBSTÁCULOS
+    for (const o of obstacles) {
+
+        if (checkObstacleCollision(o)) {
+            endGame();
+            return;
+        }
+
+    }
+
+    // COLETAR SUSHIS
+    for (let i = sushis.length - 1; i >= 0; i--) {
+
+        const s = sushis[i];
+
+        if (checkSushiCollision(s)) {
+
+            sushis.splice(i, 1);
+
+            score++;
+
+            document.getElementById("score").textContent =
+                score;
+
+            burst(s.x, s.y);
+
+        }
+
+    }
+
+    updateParticles();
+
+    // FINAL DA CORRIDA
+    if (frame >= GAME_DURATION) {
+        finishGame();
+    }
+
+}
+
+
+// ========================================
+// MOVIMENTO DA COMEMORAÇÃO
+// ========================================
+
+function updateCelebration() {
+
+    celebrationFrame++;
+
+    friendX = Math.max(510, friendX - 3);
+
+    if (celebrationFrame % 5 === 0) {
+
+        particles.push({
+            x: Math.random() * W,
+            y: -10,
+            vx: Math.random() * 2 - 1,
+            vy: Math.random() * 3 + 2,
+            life: 100,
+            color: ["#e87cab", "#ffd36b", "#ffffff", "#70c6d4"][
+                Math.floor(Math.random() * 4)
+            ]
+        });
+
+    }
+
+    updateParticles();
+
+}
+
+
+// ========================================
+// TELA DE GAME OVER
+// ========================================
+
+function drawGameOver() {
+
+    ctx.fillStyle = "rgba(5, 8, 15, 0.88)";
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.textAlign = "center";
+
+    ctx.fillStyle = "#ff5252";
+    ctx.font = "bold 65px Arial";
+    ctx.fillText("GAME OVER", W / 2, 190);
+
+    ctx.fillStyle = "white";
+    ctx.font = "25px Arial";
+
+    ctx.fillText(
+        "Você coletou " + score + " sushis!",
+        W / 2,
+        245
+    );
+
+    ctx.fillStyle = "#ffd36b";
+    ctx.font = "20px Arial";
+
+    ctx.fillText(
+        "Clique em INICIAR JOGO para tentar novamente",
+        W / 2,
+        300
+    );
+
+    ctx.textAlign = "left";
+
+}
+
+
+// ========================================
+// TELA DE VITÓRIA
+// ========================================
+
+function drawCelebration() {
+
+    // Protagonista
+    drawBoy(350, GROUND - 76, false, "idle");
+
+    // Segundo personagem com bolo
+    drawBoy(friendX, GROUND - 76, true, "idle");
+
+    drawParticles();
+
+    ctx.textAlign = "center";
+
+    if (friendX > 510) {
+
+        ctx.fillStyle = "#ffd36b";
+        ctx.font = "bold 38px Arial";
+
+        ctx.fillText(
+            "OLHA QUEM CHEGOU!",
+            W / 2,
+            160
+        );
+
+    } else {
+
+        // Mensagem principal
+        ctx.fillStyle = "#ffd36b";
+        ctx.font = "bold 43px Arial";
+
+        ctx.fillText(
+            "FELIZ ANIVERSÁRIO!",
+            W / 2,
+            140
+        );
+
+        // Mensagem de carinho
+        ctx.fillStyle = "white";
+        ctx.font = "24px Arial";
+
+        ctx.fillText(
+            "Esse bolo é pra você!",
+            W / 2,
+            190
+        );
+
+        ctx.fillStyle = "#f4c6dc";
+        ctx.font = "20px Arial";
+
+        ctx.fillText(
+            "Que seu dia seja incrível!",
+            W / 2,
+            225
+        );
+
+        ctx.fillStyle = "#ffd36b";
+        ctx.font = "bold 17px Arial";
+
+        ctx.fillText(
+            "VOCÊ MERECE O MELHOR!",
+            W / 2,
+            260
+        );
+
+    }
+
+    ctx.textAlign = "left";
+
+}
+
+
+// ========================================
+// DESENHAR JOGO
+// ========================================
+
+function drawGame() {
+
+    ctx.clearRect(0, 0, W, H);
+
+    drawBackground();
+
+    if (gameOver) {
+
+        obstacles.forEach(drawObstacle);
+        sushis.forEach(drawSushi);
+
+        drawBoy(player.x, player.y, false, "fall");
+
+        drawGameOver();
+
+        return;
+
+    }
+
+    if (finished) {
+
+        drawCelebration();
+
+        return;
+
+    }
+
+    obstacles.forEach(drawObstacle);
+    sushis.forEach(drawSushi);
+
+    drawBoy(player.x, player.y);
+
+    drawParticles();
+
+}
+
+
+// ========================================
+// LOOP PRINCIPAL COM TEMPO CONTROLADO
+// ========================================
+
+function loop(timestamp) {
+
+    if (!lastTime) lastTime = timestamp;
+
+    let delta = Math.min(timestamp - lastTime, 100);
+
+    lastTime = timestamp;
+
+    accumulator += delta;
+
+    while (accumulator >= STEP) {
+        updateGame();
+        accumulator -= STEP;
+    }
+
+    drawGame();
+
+    requestAnimationFrame(loop);
+
+}
+
+
+// ========================================
+// INICIALIZAÇÃO
+// ========================================
+
+player = createPlayer();
+
+requestAnimationFrame(loop);
+
+</script>
+
+</body>
+</html>
